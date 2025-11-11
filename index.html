@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PteroGuide - Install Pterodactyl Panel + Wings</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>P</text></svg>">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>PteroGuide</h1>
+      <p>Step-by-step guide to install Pterodactyl Panel + Wings with one-click copy</p>
+    </header>
+
+    <!-- === PANEL SETUP === -->
+    <section class="step">
+      <h2>1. Create Panel Directory</h2>
+      <p class="desc">Prepare the directory for the control panel</p>
+      <div class="code-block">
+        <pre><code id="cmd1">mkdir -p pterodactyl/panel
+cd pterodactyl/panel</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd1')">Copy</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>2. Create docker-compose.yml for Panel</h2>
+      <p class="desc">Open the file to paste the configuration</p>
+      <div class="code-block">
+        <pre><code id="cmd2">nano docker-compose.yml</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd2')">Copy</button>
+      </div>
+      <p class="note">Paste the following content into the file:</p>
+      <div class="code-block">
+        <pre><code id="cmd3">version: '3.8'
+x-common:
+  database:
+    &db-environment
+    MYSQL_PASSWORD: &db-password "CHANGE_ME"
+    MYSQL_ROOT_PASSWORD: "CHANGE_ME_TOO"
+  panel:
+    &panel-environment
+    APP_URL: "https://pterodactyl.example.com"
+    APP_TIMEZONE: "UTC"
+    APP_SERVICE_AUTHOR: "noreply@example.com"
+    TRUSTED_PROXIES: "*"
+  mail:
+    &mail-environment
+    MAIL_FROM: "noreply@example.com"
+    MAIL_DRIVER: "smtp"
+    MAIL_HOST: "mail"
+    MAIL_PORT: "1025"
+    MAIL_USERNAME: ""
+    MAIL_PASSWORD: ""
+    MAIL_ENCRYPTION: "true"
+services:
+  database:
+    image: mariadb:10.5
+    restart: always
+    command: --default-authentication-plugin=mysql_native_password
+    volumes:
+      - "/srv/pterodactyl/database:/var/lib/mysql"
+    environment:
+      <<: *db-environment
+      MYSQL_DATABASE: "panel"
+      MYSQL_USER: "pterodactyl"
+  cache:
+    image: redis:alpine
+    restart: always
+  panel:
+    image: ghcr.io/pterodactyl/panel:v1.11.11
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    links:
+      - database
+      - cache
+    volumes:
+      - "/srv/pterodactyl/var/:/app/var/"
+      - "/srv/pterodactyl/nginx/:/etc/nginx/http.d/"
+      - "/srv/pterodactyl/certs/:/etc/letsencrypt/"
+      - "/srv/pterodactyl/logs/:/app/storage/logs"
+    environment:
+      <<: [*panel-environment, *mail-environment]
+      DB_PASSWORD: *db-password
+      APP_ENV: "production"
+      APP_ENVIRONMENT_ONLY: "false"
+      CACHE_DRIVER: "redis"
+      SESSION_DRIVER: "redis"
+      QUEUE_DRIVER: "redis"
+      REDIS_HOST: "cache"
+      DB_HOST: "database"
+      DB_PORT: "3306"
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd3')">Copy Config</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>3. Start Pterodactyl Panel</h2>
+      <p class="desc">Launch all services</p>
+      <div class="code-block">
+        <pre><code id="cmd4">docker-compose up -d</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd4')">Copy</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>4. Create Admin Account</h2>
+      <p class="desc">Create the first admin user</p>
+      <div class="code-block">
+        <pre><code id="cmd5">docker-compose run --rm panel php artisan p:user:make</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd5')">Copy</button>
+      </div>
+    </section>
+
+    <!-- === WINGS SETUP === -->
+    <section class="step">
+      <h2>5. Create Wings Directory</h2>
+      <p class="desc">Prepare the daemon directory</p>
+      <div class="code-block">
+        <pre><code id="cmd6">mkdir -p pterodactyl/wings
+cd pterodactyl/wings</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd6')">Copy</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>6. Create docker-compose.yml for Wings</h2>
+      <p class="desc">Configure the Wings daemon</p>
+      <div class="code-block">
+        <pre><code id="cmd7">nano docker-compose.yml</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd7')">Copy</button>
+      </div>
+      <div class="code-block">
+        <pre><code id="cmd8">version: '3.8'
+services:
+  wings:
+    image: ghcr.io/pterodactyl/wings:v1.11.13
+    restart: always
+    networks:
+      - wings0
+    ports:
+      - "8080:8080"
+      - "2022:2022"
+      - "443:443"
+    tty: true
+    environment:
+      TZ: "UTC"
+      WINGS_UID: 988
+      WINGS_GID: 988
+      WINGS_USERNAME: pterodactyl
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/docker/containers/:/var/lib/docker/containers/
+      - /etc/pterodactyl/:/etc/pterodactyl/
+      - /var/lib/pterodactyl/:/var/lib/pterodactyl/
+      - /var/log/pterodactyl/:/var/log/pterodactyl/
+      - /tmp/pterodactyl/:/tmp/pterodactyl/
+      - /etc/ssl/certs:/etc/ssl/certs:ro
+networks:
+  wings0:
+    name: wings0
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.0.0/16
+    driver_opts:
+      com.docker.network.bridge.name: wings0</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd8')">Copy Config</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>7. Start Wings Daemon</h2>
+      <p class="desc">Launch the Wings service</p>
+      <div class="code-block">
+        <pre><code id="cmd9">docker-compose up -d</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd9')">Copy</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>8. (Optional) Install Ngrok for Port 443</h2>
+      <p class="desc">Expose Wings via public tunnel</p>
+      <div class="code-block">
+        <pre><code id="cmd10">python3 <(curl -s https://raw.githubusercontent.com/ZarkosX/ZarkosX-Scripts/refs/heads/main/Ngrok443.py)</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd10')">Copy</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>9. Configure Wings config.yml</h2>
+      <p class="desc">Paste config generated from the panel</p>
+      <div class="code-block">
+        <pre><code id="cmd11">sudo nano /etc/pterodactyl/config.yml</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd11')">Copy</button>
+      </div>
+      <div class="code-block">
+        <pre><code id="cmd12">debug: false
+uuid: 716deb8f-7047-42ad-9323-4a25ae49118b
+token_id: 7PoSfql3hdKjbMKn
+token: apEo1esCKe5sEWkpfnRB5xakj3mc0aM6jglacgBcsIsgglBtOm0oV1W3efTbwarN
+api:
+  host: 0.0.0.0
+  port: 443
+  ssl:
+    enabled: false
+    cert: /etc/letsencrypt/live/node-01.example.com/fullchain.pem
+    key: /etc/letsencrypt/live/node-01.example.com/privkey.pem
+  upload_limit: 100
+system:
+  data: /var/lib/pterodactyl/volumes
+  sftp:
+    bind_port: 2022
+allowed_mounts: []
+remote: 'https://pterodactyl.example.com'</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd12')">Copy Config</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>10. Restart Wings with New Config</h2>
+      <p class="desc">Apply configuration changes</p>
+      <div class="code-block">
+        <pre><code id="cmd13">cd pterodactyl/wings
+docker-compose up -d --force-recreate</code></pre>
+        <button class="copy-btn" onclick="copyCode('cmd13')">Copy</button>
+      </div>
+    </section>
+
+    <footer>
+      <p>Built with precision by <strong>PteroGuide</strong> | Updated: November 11, 2025</p>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
